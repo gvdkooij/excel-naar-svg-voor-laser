@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SVG van Book.xlsx, Blad1 A1:D5 — celranden als snijlijnen, ware grootte in mm, voor LaserGRBL / Sculpfun -->
+<svg xmlns="http://www.w3.org/2000/svg" width="67.7mm" height="26.5mm" viewBox="0 0 67.70 26.46">
+  <g fill="none" stroke="#000000" stroke-width="0.1">
+        <line x1="0.00" y1="0" x2="0.00" y2="26.46"/>
+    <line x1="16.93" y1="0" x2="16.93" y2="26.46"/>
+    <line x1="33.85" y1="0" x2="33.85" y2="26.46"/>
+    <line x1="50.78" y1="0" x2="50.78" y2="26.46"/>
+    <line x1="67.70" y1="0" x2="67.70" y2="26.46"/>
+    <line x1="0" y1="0.00" x2="67.70" y2="0.00"/>
+    <line x1="0" y1="5.29" x2="67.70" y2="5.29"/>
+    <line x1="0" y1="10.58" x2="67.70" y2="10.58"/>
+    <line x1="0" y1="15.88" x2="67.70" y2="15.88"/>
+    <line x1="0" y1="21.17" x2="67.70" y2="21.17"/>
+    <line x1="0" y1="26.46" x2="67.70" y2="26.46"/>
+  </g>
+</svg>

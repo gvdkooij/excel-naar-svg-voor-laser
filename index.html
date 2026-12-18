@@ -1,0 +1,1084 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Excel naar SVG voor laser</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#eef1f4; --surface:#ffffff; --surface2:#f6f8f9; --ink:#17202a; --muted:#5b6b7a;
+    --line:#d8e0e7; --excel:#1e7a46; --excel-dark:#14532d; --laser:#e8490f; --laser-dark:#c23a08;
+    --header:#141d26; --header-ink:#f2f6f9; --header-muted:#a9bccb;
+    --chip:#eef3f6; --chip-on:#17202a; --chip-on-ink:#fff;
+    --warn-bg:#fff4e5; --warn-ink:#7a4a00; --err-bg:#fdecea; --err-ink:#8c1d12;
+    --ok-bg:#e7f4ec; --ok-ink:#14532d;
+    --shadow:0 10px 30px rgba(20,35,50,.10);
+    --radius:14px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#10161d; --surface:#1a232e; --surface2:#151e28; --ink:#e8eff5; --muted:#9db0c0;
+      --line:#2c3a48; --excel:#3cb371; --excel-dark:#2b8a57; --laser:#ff6a2b; --laser-dark:#e8490f;
+      --header:#0b1118; --chip:#232f3c; --chip-on:#e8eff5; --chip-on-ink:#141d26;
+      --warn-bg:#3a2c10; --warn-ink:#ffd9a0; --err-bg:#3d1a14; --err-ink:#ffb4a3;
+      --ok-bg:#14301f; --ok-ink:#a7e3bf; --shadow:0 10px 30px rgba(0,0,0,.35);
+    }
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none !important}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button,select,input{font:inherit;color:inherit}
+  button{cursor:pointer}
+  :focus-visible{outline:3px solid var(--laser);outline-offset:2px}
+
+  /* ---------- header ---------- */
+  header{background:var(--header);color:var(--header-ink);position:relative;overflow:hidden}
+  header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;
+    background:linear-gradient(90deg,var(--excel) 0 38%,var(--laser) 38% 100%)}
+  .head-in{max-width:1240px;margin:0 auto;padding:26px 20px 30px}
+  h1{margin:0;font-size:clamp(26px,4.5vw,40px);line-height:1.12;letter-spacing:-.02em;font-weight:700;max-width:20em}
+  h1 .x{color:#4cc38a} h1 .l{color:#ff7a3c}
+  .sub{margin:10px 0 0;color:var(--header-muted);font-size:16px;line-height:1.5;max-width:44em}
+  .steps{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:18px;font-size:14px;color:var(--header-muted)}
+  .steps b{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;
+    background:rgba(255,255,255,.12);color:#fff;font-size:12.5px;margin-right:7px;vertical-align:-6px;font-family:"IBM Plex Mono",monospace}
+
+  /* ---------- layout ---------- */
+  main{max-width:1240px;margin:0 auto;padding:20px;display:grid;gap:18px;
+    grid-template-columns:minmax(320px,400px) 1fr;
+    grid-template-areas:"upload preview" "settings preview" "help help";align-items:start}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px}
+  .card h2{margin:0 0 4px;font-size:17px;letter-spacing:-.01em}
+  .card .hint{margin:0 0 14px;color:var(--muted);font-size:13.5px;line-height:1.5}
+  #uploadCard{grid-area:upload}
+  #settingsCard{grid-area:settings}
+  #previewCard{grid-area:preview;position:sticky;top:16px}
+  #helpCard{grid-area:help}
+  @media (max-width:900px){
+    main{grid-template-columns:1fr;grid-template-areas:"upload" "preview" "settings" "help";padding:14px}
+    #previewCard{position:static}
+  }
+
+  /* ---------- dropzone ---------- */
+  #drop{border:2px dashed var(--line);border-radius:12px;padding:26px 16px;text-align:center;background:var(--surface2);
+    transition:border-color .15s,background .15s}
+  #drop.over{border-color:var(--laser);background:var(--warn-bg)}
+  #drop .big{font-size:16px;font-weight:600;margin:0 0 4px}
+  #drop p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.5}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:10px;
+    padding:11px 18px;min-height:44px;font-weight:600;font-size:15px;text-decoration:none}
+  .btn-excel{background:var(--excel);color:#fff;margin-top:14px}
+  .btn-excel:hover{background:var(--excel-dark)}
+  .btn-ghost{background:transparent;color:var(--muted);border:1px solid var(--line);margin-top:10px;font-size:13.5px;min-height:40px;padding:8px 14px}
+  .btn-ghost:hover{color:var(--ink);border-color:var(--muted)}
+  #fileInfo{display:none;margin-top:14px;border-radius:10px;padding:11px 13px;font-size:13.5px;line-height:1.5;
+    background:var(--ok-bg);color:var(--ok-ink);word-break:break-word}
+  #fileInfo.show{display:block}
+  #fileInfo b{font-family:"IBM Plex Mono",monospace;font-weight:600}
+  .msg{display:none;margin-top:12px;border-radius:10px;padding:11px 13px;font-size:13.5px;line-height:1.55}
+  .msg.show{display:block}
+  .msg.err{background:var(--err-bg);color:var(--err-ink)}
+  .msg.warn{background:var(--warn-bg);color:var(--warn-ink)}
+
+  /* ---------- settings ---------- */
+  .field{margin-bottom:16px}
+  .field:last-child{margin-bottom:0}
+  label.lbl{display:block;font-size:13px;font-weight:600;letter-spacing:.02em;margin-bottom:7px}
+  label.lbl .opt{color:var(--muted);font-weight:400}
+  select,input[type="number"]{width:100%;min-height:44px;border:1px solid var(--line);border-radius:9px;
+    background:var(--surface2);padding:9px 11px;font-size:15px}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .row2 label{font-size:12.5px;color:var(--muted);display:block;margin-bottom:5px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--chip);
+    color:var(--muted);border-radius:999px;padding:8px 13px;min-height:40px;font-size:13.5px;font-weight:500}
+  .chip[aria-pressed="true"]{background:var(--chip-on);color:var(--chip-on-ink);border-color:var(--chip-on)}
+  .chip .cnt{font-family:"IBM Plex Mono",monospace;font-size:11.5px;opacity:.75}
+  .chip .sw{width:14px;height:14px;border-radius:4px;border:1px solid rgba(0,0,0,.25);flex:none}
+  .chip .ln{display:inline-block;width:22px;flex:none;border-top:2px solid currentColor}
+  .chip .ln.thick{border-top-width:5px}.chip .ln.medium{border-top-width:3.5px}
+  .chip .ln.hair{border-top-width:1px}
+  .chip .ln.dashed{border-top-style:dashed}.chip .ln.dotted{border-top-style:dotted}
+  .chip .ln.double{border-top-style:double;border-top-width:5px}
+  .empty-note{color:var(--muted);font-size:13.5px;line-height:1.5;margin:0}
+  .toggle{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;text-align:left;
+    background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:11px 13px;min-height:48px}
+  .toggle .t{font-size:14px;font-weight:500;line-height:1.35}
+  .toggle .d{display:block;font-size:12.5px;color:var(--muted);font-weight:400;margin-top:2px;line-height:1.4}
+  .toggle .pill{flex:none;width:46px;height:27px;border-radius:999px;background:var(--line);position:relative;transition:background .15s}
+  .toggle .pill::after{content:"";position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;
+    background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .15s}
+  .toggle[aria-pressed="true"] .pill{background:var(--excel)}
+  .toggle[aria-pressed="true"] .pill::after{left:22px}
+  .stack{display:grid;gap:9px}
+  details.adv{border-top:1px solid var(--line);padding-top:12px;margin-top:2px}
+  details.adv summary{cursor:pointer;font-size:13.5px;font-weight:600;padding:8px 0;min-height:36px}
+  details.adv .field{margin-top:10px}
+
+  /* ---------- preview ---------- */
+  .prev-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 14px}
+  .prev-head h2{margin:0}
+  #sheetRange{font-family:"IBM Plex Mono",monospace;font-size:12.5px;color:var(--muted)}
+  #stage{margin-top:14px;border-radius:12px;border:1px solid var(--line);padding:22px;
+    background:
+      radial-gradient(circle,var(--line) 1.1px,transparent 1.2px) 0 0/18px 18px,
+      var(--surface2);
+    display:flex;align-items:center;justify-content:center;min-height:320px}
+  #paper{background:#fff;box-shadow:0 6px 24px rgba(20,35,50,.22);line-height:0;max-width:100%}
+  #paper svg{width:100%;height:auto;display:block}
+  #stageEmpty{color:var(--muted);text-align:center;font-size:14.5px;line-height:1.6;max-width:34em;padding:30px 6px}
+  #stageEmpty .glyph{font-size:34px;display:block;margin-bottom:10px;opacity:.55}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
+  @media (max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
+  .stat{background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .stat .v{font-family:"IBM Plex Mono",monospace;font-size:16.5px;font-weight:600;line-height:1.25}
+  .stat .k{font-size:11.5px;color:var(--muted);letter-spacing:.03em;text-transform:uppercase;margin-top:3px}
+  #download{width:100%;margin-top:16px;background:var(--laser);color:#fff;font-size:16.5px;padding:15px 18px;border-radius:12px}
+  #download:hover:not(:disabled){background:var(--laser-dark)}
+  #download:disabled{opacity:.38;cursor:not-allowed}
+  #dlName{text-align:center;color:var(--muted);font-size:12.5px;font-family:"IBM Plex Mono",monospace;margin:9px 0 0;word-break:break-all}
+
+  /* ---------- help ---------- */
+  #helpCard .cols{display:grid;grid-template-columns:1fr 1fr;gap:8px 34px}
+  @media (max-width:700px){#helpCard .cols{grid-template-columns:1fr}}
+  #helpCard h3{font-size:14.5px;margin:14px 0 6px}
+  #helpCard p,#helpCard li{font-size:14px;line-height:1.6;color:var(--muted)}
+  #helpCard p{margin:0 0 8px}
+  #helpCard ol,#helpCard ul{margin:0;padding-left:20px}
+  #helpCard b{color:var(--ink)}
+  #helpCard code{font-family:"IBM Plex Mono",monospace;font-size:12.5px;background:var(--chip);padding:1px 6px;border-radius:5px;color:var(--ink)}
+  footer{max-width:1240px;margin:0 auto;padding:2px 20px 30px;color:var(--muted);font-size:12.5px;line-height:1.6}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="head-in">
+    <h1><span class="x">Excel-randen</span> worden <span class="l">snijlijnen</span> voor je laser</h1>
+    <p class="sub">Stop een Excel-bestand in dit tooltje en haal er een SVG uit met alleen de celranden als snijpaden — klaar om in LaserGRBL te laden en met je Sculpfun uit te snijden, in plaats van alles met de schaar uit te knippen.</p>
+    <div class="steps">
+      <span><b>1</b>Excel-bestand kiezen</span>
+      <span><b>2</b>Lijnen en maat instellen</span>
+      <span><b>3</b>SVG downloaden &amp; snijden</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- upload -->
+  <section class="card" id="uploadCard">
+    <h2>1 · Excel-bestand</h2>
+    <p class="hint">Het bestand blijft op je eigen computer — er wordt niets geüpload. Werkt met <b>.xlsx</b> (en .xlsm). Het oude .xls-formaat eerst in Excel opslaan als .xlsx.</p>
+    <div id="drop">
+      <p class="big">Sleep je Excel-bestand hierheen</p>
+      <p>of kies het via de knop. De celranden uit het blad worden de snijlijnen.</p>
+      <button class="btn btn-excel" id="pickBtn" type="button">Kies Excel-bestand</button>
+      <input type="file" id="fileInput" accept=".xlsx,.xlsm,.xltx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+      <br>
+      <button class="btn btn-ghost" id="demoBtn" type="button">Eerst even proberen met een voorbeeldraster (4 × 5)</button>
+    </div>
+    <div id="fileInfo" role="status"></div>
+    <div class="msg err" id="errMsg" role="alert"></div>
+    <div class="msg warn" id="warnMsg" role="status"></div>
+  </section>
+
+  <!-- settings -->
+  <section class="card" id="settingsCard">
+    <h2>2 · Lijnen en maat</h2>
+    <p class="hint">Kies welke opmaak mee moet snijden en hoe groot het raster op je materiaal wordt.</p>
+
+    <div class="field" id="sheetField" hidden>
+      <label class="lbl" for="sheetSel">Werkblad</label>
+      <select id="sheetSel"></select>
+    </div>
+
+    <div class="field">
+      <span class="lbl" id="styleLbl">Lijndikte / stijl <span class="opt">— tik aan of uit</span></span>
+      <div class="chips" id="styleChips" role="group" aria-labelledby="styleLbl">
+        <p class="empty-note">Nog geen bestand geladen.</p>
+      </div>
+    </div>
+
+    <div class="field" id="colorField" hidden>
+      <span class="lbl" id="colorLbl">Randkleur <span class="opt">— tik aan of uit</span></span>
+      <div class="chips" id="colorChips" role="group" aria-labelledby="colorLbl"></div>
+    </div>
+
+    <div class="field">
+      <label class="lbl" for="scaleMode">Maat van het raster</label>
+      <select id="scaleMode">
+        <option value="actual">Werkelijke maat uit Excel (kolombreedte × rijhoogte)</option>
+        <option value="a4p">Passend op A4 — staand (210 × 297 mm)</option>
+        <option value="a4l">Passend op A4 — liggend (297 × 210 mm)</option>
+        <option value="custom">Eigen breedte…</option>
+      </select>
+    </div>
+
+    <div class="field" id="customWidthField" hidden>
+      <label class="lbl" for="customWidth">Breedte van het raster (mm)</label>
+      <input type="number" id="customWidth" min="5" max="2000" step="1" value="190" inputmode="decimal">
+    </div>
+
+    <div class="field">
+      <span class="lbl">Verschuiving op het materiaal <span class="opt">(mm vanaf linksboven)</span></span>
+      <div class="row2">
+        <div><label for="offX">Naar rechts (X)</label><input type="number" id="offX" min="0" max="500" step="0.5" value="0" inputmode="decimal"></div>
+        <div><label for="offY">Naar beneden (Y)</label><input type="number" id="offY" min="0" max="500" step="0.5" value="0" inputmode="decimal"></div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <button class="toggle" id="tglText" type="button" aria-pressed="false">
+        <span class="t">Celtekst ook in de SVG zetten
+          <span class="d">Als tekst, om te graveren. LaserGRBL negeert tekst meestal — zet de tekst liever eerst op papier en snij daarna alleen de randen.</span></span>
+        <span class="pill" aria-hidden="true"></span>
+      </button>
+      <button class="toggle" id="tglBlack" type="button" aria-pressed="false">
+        <span class="t">Alle snijlijnen zwart maken
+          <span class="d">Uit = de randkleur uit Excel blijft in de SVG staan (handig als je in andere software lagen per kleur wilt).</span></span>
+        <span class="pill" aria-hidden="true"></span>
+      </button>
+    </div>
+
+    <details class="adv">
+      <summary>Geavanceerd</summary>
+      <div class="field">
+        <label class="lbl" for="strokeW">Lijndikte in de SVG (mm)</label>
+        <select id="strokeW">
+          <option value="0.05">0,05 — haarlijn</option>
+          <option value="0.1" selected>0,10 — standaard</option>
+          <option value="0.25">0,25</option>
+          <option value="0.5">0,50</option>
+        </select>
+      </div>
+      <p class="empty-note">De laser volgt het midden van de lijn; de dikte in het bestand verandert de snede niet, maar sommige programma's herkennen alleen dunne lijnen als snijpad.</p>
+    </details>
+  </section>
+
+  <!-- preview -->
+  <section class="card" id="previewCard">
+    <div class="prev-head">
+      <h2>Voorbeeld</h2>
+      <span id="sheetRange"></span>
+    </div>
+    <div id="stage">
+      <div id="stageEmpty">
+        <span class="glyph" aria-hidden="true">▦</span>
+        Nog niets te zien. Kies een Excel-bestand — of tik op het voorbeeldraster — en hier verschijnt het snijpatroon op ware verhouding, met de maten in millimeters eronder.
+      </div>
+      <div id="paper" hidden></div>
+    </div>
+    <div class="stats" id="stats" hidden>
+      <div class="stat"><div class="v" id="stSize">–</div><div class="k">Raster (b × h)</div></div>
+      <div class="stat"><div class="v" id="stCanvas">–</div><div class="k">SVG-blad</div></div>
+      <div class="stat"><div class="v" id="stLines">–</div><div class="k">Snijlijnen</div></div>
+      <div class="stat"><div class="v" id="stLength">–</div><div class="k">Totale snijlengte</div></div>
+    </div>
+    <button class="btn" id="download" type="button" disabled>Download SVG voor LaserGRBL</button>
+    <p id="dlName"></p>
+  </section>
+
+  <!-- help -->
+  <section class="card" id="helpCard">
+    <h2>Zo snij je het uit</h2>
+    <div class="cols">
+      <div>
+        <h3>In LaserGRBL</h3>
+        <ol>
+          <li>Open de gedownloade SVG via <b>Bestand → Openen</b> (of sleep hem in het venster). De maat in millimeters blijft behouden.</li>
+          <li>Kies bij het importeren de vectoroptie en zet de snelheid hoog en het vermogen laag: papier snijdt al met weinig vermogen. Test eerst op een reststukje.</li>
+          <li>Zet de oorsprong (<code>0,0</code>) op de hoek waar je vel tegenaan ligt, en gebruik <b>Frame</b> om te controleren dat alles op het vel valt.</li>
+        </ol>
+        <h3>Uitlijnen met een geprint vel</h3>
+        <p>Print je het raster eerst (met tekst) en snij je daarna? Leg het vel tegen een vaste aanslag in de hoek, meet waar het raster op papier begint (de printmarge) en vul die als <b>verschuiving X/Y</b> in. Kies dan dezelfde maat als waarop je geprint hebt — meestal “passend op A4”.</p>
+      </div>
+      <div>
+        <h3>Goed om te weten</h3>
+        <ul>
+          <li><b>Gedeelde randen worden één lijn.</b> Twee cellen naast elkaar delen een rand; die wordt maar één keer gesneden, niet dubbel.</li>
+          <li><b>Alleen dikke omtrek?</b> Maak in Excel de buitenrand dik en de binnenlijnen dun, en zet hier “dun” uit. Zo snij je bijvoorbeeld alleen de omtrek van kaartjes.</li>
+          <li><b>Gestippeld of gestreept</b> in Excel wordt een perforatielijn in de SVG — handig om langs te scheuren.</li>
+          <li>Lege rijen en kolommen rondom je raster worden automatisch weggesneden; het patroon begint bij de eerste cel met een rand of tekst.</li>
+        </ul>
+        <h3>Veilig snijden</h3>
+        <p>Papier en karton kunnen vlam vatten: blijf erbij, zorg voor afzuiging of een open raam, en leg iets onbrandbaars onder het vel (bijv. een honingraatbed of metalen plaat). Snij geen pvc of vinyl — dat geeft giftige dampen.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Celbreedtes en rijhoogtes worden omgerekend naar millimeters zoals Excel ze op het scherm zet (Calibri 11 als uitgangspunt). Klopt de maat op papier net niet, corrigeer dan met “Eigen breedte” — meet één cel op je print en reken terug.
+</footer>
+
+<script>
+"use strict";
+/* ============================================================
+   Excel (.xlsx) celranden -> SVG-snijlijnen
+   Alles gebeurt lokaal in de browser: zip uitpakken met
+   DecompressionStream, XML parsen met DOMParser.
+   ============================================================ */
+
+var $ = function(id){ return document.getElementById(id); };
+
+var state = {
+  fileName: "",
+  sheets: [],          // geparste werkbladen
+  sheetIdx: 0,
+  styleOn: {},         // border-stijl -> aan/uit
+  colorOn: {},         // kleur -> aan/uit
+  includeText: false,
+  forceBlack: false,
+  lastSVG: "",
+  lastName: ""
+};
+
+/* ---------- kleine helpers ---------- */
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+function fmt(n, dec){
+  var d = (dec === undefined ? 1 : dec);
+  return n.toLocaleString("nl-NL",{minimumFractionDigits:d, maximumFractionDigits:d});
+}
+function num(n){ return Math.round(n*1000)/1000; }
+function kids(el, name){
+  var out = [];
+  if(!el) return out;
+  for(var i=0;i<el.childNodes.length;i++){
+    var c = el.childNodes[i];
+    if(c.nodeType===1 && c.localName===name) out.push(c);
+  }
+  return out;
+}
+function kid(el, name){ var k = kids(el,name); return k.length ? k[0] : null; }
+function descendants(el, name){
+  var out = [];
+  if(!el) return out;
+  var all = el.getElementsByTagName("*");
+  for(var i=0;i<all.length;i++) if(all[i].localName===name) out.push(all[i]);
+  return out;
+}
+function colToIdx(letters){
+  var n = 0;
+  for(var i=0;i<letters.length;i++) n = n*26 + (letters.charCodeAt(i)-64);
+  return n-1;
+}
+function idxToCol(i){
+  var s = "";
+  i++;
+  while(i>0){ var m = (i-1)%26; s = String.fromCharCode(65+m)+s; i = Math.floor((i-1)/26); }
+  return s;
+}
+
+/* ---------- zip lezen (xlsx is een zip) ---------- */
+function findEOCD(view){
+  var len = view.byteLength;
+  var min = Math.max(0, len - 65557);
+  for(var i = len-22; i >= min; i--){
+    if(view.getUint32(i, true) === 0x06054b50) return i;
+  }
+  return -1;
+}
+async function unzip(buffer){
+  var view = new DataView(buffer);
+  var eocd = findEOCD(view);
+  if(eocd < 0) throw new Error("Dit lijkt geen .xlsx-bestand (geen zip-structuur gevonden). Sla het in Excel op als .xlsx en probeer opnieuw.");
+  var count = view.getUint16(eocd+10, true);
+  var cdOff = view.getUint32(eocd+16, true);
+  var files = {};
+  var pos = cdOff;
+  var dec = new TextDecoder("utf-8");
+  for(var n=0;n<count;n++){
+    if(view.getUint32(pos,true) !== 0x02014b50) break;
+    var method   = view.getUint16(pos+10, true);
+    var compSize = view.getUint32(pos+20, true);
+    var nameLen  = view.getUint16(pos+28, true);
+    var extraLen = view.getUint16(pos+30, true);
+    var commLen  = view.getUint16(pos+32, true);
+    var localOff = view.getUint32(pos+42, true);
+    var name = dec.decode(new Uint8Array(buffer, pos+46, nameLen));
+    files[name] = {method:method, compSize:compSize, localOff:localOff};
+    pos += 46 + nameLen + extraLen + commLen;
+  }
+  async function readText(name){
+    var f = files[name];
+    if(!f) return null;
+    var lo = f.localOff;
+    if(view.getUint32(lo,true) !== 0x04034b50) return null;
+    var nl = view.getUint16(lo+26, true);
+    var xl = view.getUint16(lo+28, true);
+    var start = lo + 30 + nl + xl;
+    var slice = buffer.slice(start, start + f.compSize);
+    if(f.method === 0) return dec.decode(new Uint8Array(slice));
+    if(f.method === 8){
+      if(typeof DecompressionStream === "undefined")
+        throw new Error("Deze browser kan het Excel-bestand niet uitpakken. Probeer een recente Chrome, Edge, Firefox of Safari.");
+      var stream = new Blob([slice]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      return await new Response(stream).text();
+    }
+    throw new Error("Onbekende compressie in het Excel-bestand (methode " + f.method + ").");
+  }
+  return { names:Object.keys(files), readText:readText };
+}
+function parseXML(text){
+  if(!text) return null;
+  var doc = new DOMParser().parseFromString(text, "text/xml");
+  if(doc.getElementsByTagName("parsererror").length) return null;
+  return doc;
+}
+
+/* ---------- kleuren ---------- */
+var THEME_ORDER = ["lt1","dk1","lt2","dk2","accent1","accent2","accent3","accent4","accent5","accent6","hlink","folHlink"];
+function applyTint(hex, tint){
+  var r=parseInt(hex.slice(1,3),16), g=parseInt(hex.slice(3,5),16), b=parseInt(hex.slice(5,7),16);
+  function f(c){
+    if(tint > 0) c = c*(1-tint) + 255*tint;
+    else if(tint < 0) c = c*(1+tint);
+    return Math.max(0,Math.min(255,Math.round(c)));
+  }
+  function h(c){ var s=f(c).toString(16); return s.length<2 ? "0"+s : s; }
+  return "#"+h(r)+h(g)+h(b);
+}
+function resolveColor(colorEl, theme){
+  if(!colorEl) return "#000000";
+  var rgb = colorEl.getAttribute("rgb");
+  if(rgb && /^[0-9A-Fa-f]{8}$/.test(rgb)) return "#"+rgb.slice(2).toLowerCase();
+  if(rgb && /^[0-9A-Fa-f]{6}$/.test(rgb)) return "#"+rgb.toLowerCase();
+  var t = colorEl.getAttribute("theme");
+  if(t !== null && theme){
+    var base = theme[THEME_ORDER[parseInt(t,10)]] || "#000000";
+    var tint = parseFloat(colorEl.getAttribute("tint") || "0");
+    return tint ? applyTint(base, tint) : base;
+  }
+  return "#000000";
+}
+function luminance(hex){
+  var r=parseInt(hex.slice(1,3),16)/255, g=parseInt(hex.slice(3,5),16)/255, b=parseInt(hex.slice(5,7),16)/255;
+  return 0.2126*r + 0.7152*g + 0.0722*b;
+}
+
+/* ---------- xlsx parsen ---------- */
+async function parseXLSX(buffer, fileName){
+  var zip = await unzip(buffer);
+  var wbDoc = parseXML(await zip.readText("xl/workbook.xml"));
+  if(!wbDoc) throw new Error("Geen werkboek gevonden in dit bestand. Is het echt een .xlsx uit Excel?");
+  var relsDoc = parseXML(await zip.readText("xl/_rels/workbook.xml.rels"));
+  var rels = {};
+  if(relsDoc) descendants(relsDoc.documentElement,"Relationship").forEach(function(r){
+    rels[r.getAttribute("Id")] = r.getAttribute("Target");
+  });
+
+  /* thema-kleuren */
+  var theme = {};
+  var themeName = zip.names.filter(function(n){ return /^xl\/theme\/theme\d+\.xml$/.test(n); })[0];
+  if(themeName){
+    var thDoc = parseXML(await zip.readText(themeName));
+    if(thDoc){
+      var scheme = descendants(thDoc.documentElement,"clrScheme")[0];
+      if(scheme) Array.prototype.forEach.call(scheme.childNodes, function(c){
+        if(c.nodeType!==1) return;
+        var srgb = kid(c,"srgbClr"), sys = kid(c,"sysClr");
+        if(srgb) theme[c.localName] = "#"+srgb.getAttribute("val").toLowerCase();
+        else if(sys) theme[c.localName] = "#"+(sys.getAttribute("lastClr")||"000000").toLowerCase();
+      });
+    }
+  }
+
+  /* stijlen: randen, lettertypes, celformaten */
+  var borders = [], fonts = [], cellXfs = [];
+  var stDoc = parseXML(await zip.readText("xl/styles.xml"));
+  if(stDoc){
+    var root = stDoc.documentElement;
+    var fontsEl = kid(root,"fonts");
+    if(fontsEl) kids(fontsEl,"font").forEach(function(f){
+      var sz = kid(f,"sz"), nm = kid(f,"name");
+      fonts.push({
+        size: sz ? parseFloat(sz.getAttribute("val")) : 11,
+        name: nm ? nm.getAttribute("val") : "Calibri",
+        bold: !!kid(f,"b"),
+        color: resolveColor(kid(f,"color"), theme)
+      });
+    });
+    var bordersEl = kid(root,"borders");
+    if(bordersEl) kids(bordersEl,"border").forEach(function(b){
+      var sides = {};
+      ["left","right","top","bottom","diagonal"].forEach(function(side){
+        var el = kid(b,side);
+        var style = el ? el.getAttribute("style") : null;
+        sides[side] = style ? { style:style, color:resolveColor(kid(el,"color"), theme) } : null;
+      });
+      sides.diagUp = b.getAttribute("diagonalUp") === "1";
+      sides.diagDown = b.getAttribute("diagonalDown") === "1";
+      borders.push(sides);
+    });
+    var xfsEl = kid(root,"cellXfs");
+    if(xfsEl) kids(xfsEl,"xf").forEach(function(xf){
+      var al = kid(xf,"alignment");
+      cellXfs.push({
+        borderId: parseInt(xf.getAttribute("borderId")||"0",10),
+        fontId: parseInt(xf.getAttribute("fontId")||"0",10),
+        applyBorder: xf.getAttribute("applyBorder") !== "0",
+        halign: al ? (al.getAttribute("horizontal")||"") : "",
+        valign: al ? (al.getAttribute("vertical")||"") : ""
+      });
+    });
+  }
+  if(!borders.length) borders = [{left:null,right:null,top:null,bottom:null,diagonal:null}];
+  if(!fonts.length) fonts = [{size:11,name:"Calibri",bold:false,color:"#000000"}];
+  if(!cellXfs.length) cellXfs = [{borderId:0,fontId:0,applyBorder:true,halign:"",valign:""}];
+
+  /* gedeelde teksten */
+  var shared = [];
+  var ssDoc = parseXML(await zip.readText("xl/sharedStrings.xml"));
+  if(ssDoc) kids(ssDoc.documentElement,"si").forEach(function(si){
+    shared.push(descendants(si,"t").map(function(t){ return t.textContent; }).join(""));
+  });
+
+  /* werkbladen */
+  var sheetEls = descendants(wbDoc.documentElement,"sheet");
+  var sheets = [];
+  for(var si=0; si<sheetEls.length; si++){
+    var shEl = sheetEls[si];
+    var rid = shEl.getAttribute("r:id") || shEl.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships","id");
+    var target = rels[rid] || ("worksheets/sheet"+(si+1)+".xml");
+    var path = target.charAt(0)==="/" ? target.slice(1) : "xl/"+target.replace(/^\.\//,"");
+    var doc = parseXML(await zip.readText(path));
+    if(!doc) continue;
+    sheets.push(parseSheet(doc, shEl.getAttribute("name")||("Blad"+(si+1)), borders, fonts, cellXfs, shared));
+  }
+  if(!sheets.length) throw new Error("Geen leesbaar werkblad gevonden in dit bestand.");
+  return { fileName:fileName, sheets:sheets };
+}
+
+function parseSheet(doc, name, borders, fonts, cellXfs, shared){
+  var root = doc.documentElement;
+  var fmt = kid(root,"sheetFormatPr");
+  var sheet = {
+    name:name, borders:borders, fonts:fonts, cellXfs:cellXfs,
+    defaultColWidth: fmt && fmt.getAttribute("defaultColWidth") ? parseFloat(fmt.getAttribute("defaultColWidth")) : null,
+    baseColWidth: fmt && fmt.getAttribute("baseColWidth") ? parseFloat(fmt.getAttribute("baseColWidth")) : 8,
+    defaultRowHeight: fmt && fmt.getAttribute("defaultRowHeight") ? parseFloat(fmt.getAttribute("defaultRowHeight")) : 15,
+    colUnits:{}, colHidden:{}, rowPt:{}, rowHidden:{},
+    cells:{}, merges:[]
+  };
+  var colsEl = kid(root,"cols");
+  if(colsEl) kids(colsEl,"col").forEach(function(c){
+    var mn = parseInt(c.getAttribute("min"),10)-1, mx = parseInt(c.getAttribute("max"),10)-1;
+    var w = c.getAttribute("width") ? parseFloat(c.getAttribute("width")) : null;
+    var hidden = c.getAttribute("hidden")==="1";
+    for(var i=mn;i<=mx && i<mn+512;i++){
+      if(w!==null) sheet.colUnits[i]=w;
+      if(hidden) sheet.colHidden[i]=true;
+    }
+  });
+  var mergesEl = kid(root,"mergeCells");
+  if(mergesEl) kids(mergesEl,"mergeCell").forEach(function(m){
+    var ref = m.getAttribute("ref")||"";
+    var p = ref.split(":");
+    if(p.length!==2) return;
+    var a = /^([A-Z]+)(\d+)$/.exec(p[0]), b = /^([A-Z]+)(\d+)$/.exec(p[1]);
+    if(!a||!b) return;
+    sheet.merges.push({c1:colToIdx(a[1]), r1:parseInt(a[2],10)-1, c2:colToIdx(b[1]), r2:parseInt(b[2],10)-1});
+  });
+  var dataEl = kid(root,"sheetData");
+  if(dataEl) kids(dataEl,"row").forEach(function(row){
+    var rIdx = parseInt(row.getAttribute("r"),10)-1;
+    if(row.getAttribute("ht")) sheet.rowPt[rIdx] = parseFloat(row.getAttribute("ht"));
+    if(row.getAttribute("hidden")==="1") sheet.rowHidden[rIdx] = true;
+    kids(row,"c").forEach(function(c){
+      var ref = c.getAttribute("r")||"";
+      var m = /^([A-Z]+)(\d+)$/.exec(ref);
+      if(!m) return;
+      var col = colToIdx(m[1]), rowI = parseInt(m[2],10)-1;
+      var styleIdx = c.getAttribute("s") ? parseInt(c.getAttribute("s"),10) : 0;
+      var t = c.getAttribute("t")||"";
+      var vEl = kid(c,"v"), isEl = kid(c,"is");
+      var value = "";
+      if(t==="s" && vEl) value = shared[parseInt(vEl.textContent,10)] || "";
+      else if(t==="inlineStr" && isEl) value = descendants(isEl,"t").map(function(x){return x.textContent;}).join("");
+      else if(vEl) value = vEl.textContent;
+      sheet.cells[col+","+rowI] = {c:col, r:rowI, s:styleIdx, value:value};
+    });
+  });
+  return sheet;
+}
+
+/* ---------- geometrie: cellen -> randen in mm ---------- */
+var STYLE_PRIORITY = {hair:1,dotted:2,dashDotDot:3,dashDot:3,dashed:3,thin:4,slantDashDot:4,mediumDashDotDot:5,mediumDashDot:5,mediumDashed:5,medium:6,double:7,thick:8};
+var STYLE_NL = {hair:"haarlijn",dotted:"gestippeld",dashDotDot:"punt-streep-punt",dashDot:"punt-streep",dashed:"gestreept",
+  thin:"dun",slantDashDot:"schuin punt-streep",mediumDashDotDot:"middel punt-streep-punt",mediumDashDot:"middel punt-streep",
+  mediumDashed:"middel gestreept",medium:"middel",double:"dubbel",thick:"dik"};
+
+function cellBorder(sheet, cell){
+  var xf = sheet.cellXfs[cell.s] || sheet.cellXfs[0];
+  if(xf && xf.applyBorder===false) return null;
+  return sheet.borders[xf ? xf.borderId : 0] || null;
+}
+function hasAnyBorder(b){
+  return !!(b && (b.left||b.right||b.top||b.bottom||(b.diagonal&&(b.diagUp||b.diagDown))));
+}
+
+function buildGeometry(sheet){
+  /* bereik: cellen met rand of tekst */
+  var minC=Infinity,minR=Infinity,maxC=-1,maxR=-1, borderedCells=0;
+  Object.keys(sheet.cells).forEach(function(k){
+    var cell = sheet.cells[k];
+    var b = cellBorder(sheet, cell);
+    var hasB = hasAnyBorder(b);
+    if(hasB) borderedCells++;
+    if(hasB || (cell.value && String(cell.value).trim()!=="")){
+      if(cell.c<minC)minC=cell.c; if(cell.c>maxC)maxC=cell.c;
+      if(cell.r<minR)minR=cell.r; if(cell.r>maxR)maxR=cell.r;
+    }
+  });
+  if(maxC<0) return null;
+
+  /* kolombreedtes: Excel-eenheden -> pixels -> mm */
+  var defFont = sheet.fonts[(sheet.cellXfs[0]||{}).fontId||0] || sheet.fonts[0];
+  var mdw = Math.max(5, Math.round(7 * (defFont.size||11)/11));
+  function unitsToMM(units){
+    /* Excel: pixels = tekens × cijferbreedte + 5px padding (standaardkolom 8,43 = 64px) */
+    var px = Math.round(units * mdw + 5);
+    return px * 25.4/96;
+  }
+  var defUnits = sheet.defaultColWidth !== null ? sheet.defaultColWidth
+    : (sheet.baseColWidth === 8 ? 8.43 : sheet.baseColWidth + 0.71);
+  var colX = [0];
+  for(var c=minC;c<=maxC;c++){
+    var w = sheet.colHidden[c] ? 0 : unitsToMM(sheet.colUnits[c]!==undefined ? sheet.colUnits[c] : defUnits);
+    colX.push(colX[colX.length-1] + w);
+  }
+  var rowY = [0];
+  for(var r=minR;r<=maxR;r++){
+    var h = sheet.rowHidden[r] ? 0 : (sheet.rowPt[r]!==undefined ? sheet.rowPt[r] : sheet.defaultRowHeight) * 25.4/72;
+    rowY.push(rowY[rowY.length-1] + h);
+  }
+  function X(col){ return colX[col-minC]; }
+  function Y(row){ return rowY[row-minR]; }
+
+  function mergeOf(col,row){
+    for(var i=0;i<sheet.merges.length;i++){
+      var m = sheet.merges[i];
+      if(col>=m.c1&&col<=m.c2&&row>=m.r1&&row<=m.r2) return m;
+    }
+    return null;
+  }
+
+  /* randen verzamelen; gedeelde rand = één lijn met alternatieven */
+  var edgeMap = {};
+  var diagonals = [];
+  function addEdge(x1,y1,x2,y2,side){
+    var key = [num(x1),num(y1),num(x2),num(y2)].join(",");
+    var e = edgeMap[key];
+    if(!e){ e = edgeMap[key] = {x1:x1,y1:y1,x2:x2,y2:y2,alts:[]}; }
+    for(var i=0;i<e.alts.length;i++)
+      if(e.alts[i].style===side.style && e.alts[i].color===side.color) return;
+    e.alts.push({style:side.style, color:side.color});
+  }
+  Object.keys(sheet.cells).forEach(function(k){
+    var cell = sheet.cells[k];
+    if(cell.c<minC||cell.c>maxC||cell.r<minR||cell.r>maxR) return;
+    var b = cellBorder(sheet, cell);
+    if(!hasAnyBorder(b)) return;
+    var x1=X(cell.c), x2=X(cell.c+1), y1=Y(cell.r), y2=Y(cell.r+1);
+    var mg = mergeOf(cell.c, cell.r);
+    if(b.left   && !(mg && cell.c>mg.c1)) addEdge(x1,y1,x1,y2,b.left);
+    if(b.right  && !(mg && cell.c<mg.c2)) addEdge(x2,y1,x2,y2,b.right);
+    if(b.top    && !(mg && cell.r>mg.r1)) addEdge(x1,y1,x2,y1,b.top);
+    if(b.bottom && !(mg && cell.r<mg.r2)) addEdge(x1,y2,x2,y2,b.bottom);
+    if(b.diagonal && b.diagDown) diagonals.push({x1:x1,y1:y1,x2:x2,y2:y2,alts:[{style:b.diagonal.style,color:b.diagonal.color}]});
+    if(b.diagonal && b.diagUp)   diagonals.push({x1:x1,y1:y2,x2:x2,y2:y1,alts:[{style:b.diagonal.style,color:b.diagonal.color}]});
+  });
+
+  /* teksten */
+  var texts = [];
+  Object.keys(sheet.cells).forEach(function(k){
+    var cell = sheet.cells[k];
+    if(!cell.value || String(cell.value).trim()==="") return;
+    if(cell.c<minC||cell.c>maxC||cell.r<minR||cell.r>maxR) return;
+    var mg = mergeOf(cell.c, cell.r);
+    if(mg && !(cell.c===mg.c1 && cell.r===mg.r1)) return;
+    var xf = sheet.cellXfs[cell.s] || sheet.cellXfs[0];
+    var font = sheet.fonts[xf ? xf.fontId : 0] || sheet.fonts[0];
+    var x1=X(cell.c), x2=mg?X(mg.c2+1):X(cell.c+1);
+    var y1=Y(cell.r), y2=mg?Y(mg.r2+1):Y(cell.r+1);
+    var anchor = "middle", tx = (x1+x2)/2;
+    if(xf && xf.halign==="left"){ anchor="start"; tx=x1+1; }
+    if(xf && xf.halign==="right"){ anchor="end"; tx=x2-1; }
+    texts.push({text:String(cell.value), x:tx, y:(y1+y2)/2, anchor:anchor,
+      sizeMM:(font.size||11)*25.4/72, bold:!!font.bold, color:font.color||"#000000"});
+  });
+
+  return {
+    width: colX[colX.length-1], height: rowY[rowY.length-1],
+    edges: Object.keys(edgeMap).map(function(k){return edgeMap[k];}).concat(diagonals),
+    texts: texts, borderedCells: borderedCells,
+    range: idxToCol(minC)+(minR+1)+":"+idxToCol(maxC)+(maxR+1),
+    cols: maxC-minC+1, rows: maxR-minR+1
+  };
+}
+
+/* welke stijlen/kleuren komen voor? */
+function inventory(geo){
+  var styles = {}, colors = {};
+  geo.edges.forEach(function(e){
+    e.alts.forEach(function(a){
+      styles[a.style] = (styles[a.style]||0)+1;
+      colors[a.color] = (colors[a.color]||0)+1;
+    });
+  });
+  return {styles:styles, colors:colors};
+}
+
+/* kies per rand de zwaarste ingeschakelde variant, voeg rechte stukken samen */
+function selectSegments(geo){
+  var chosen = [];
+  geo.edges.forEach(function(e){
+    var best = null;
+    e.alts.forEach(function(a){
+      if(state.styleOn[a.style]===false) return;
+      if(state.colorOn[a.color]===false) return;
+      if(!best || (STYLE_PRIORITY[a.style]||0) > (STYLE_PRIORITY[best.style]||0)) best = a;
+    });
+    if(best) chosen.push({x1:e.x1,y1:e.y1,x2:e.x2,y2:e.y2,style:best.style,color:best.color});
+  });
+  /* samenvoegen: horizontaal per (y,stijl,kleur), verticaal per (x,stijl,kleur) */
+  var out = [], groups = {};
+  chosen.forEach(function(s){
+    var horiz = Math.abs(s.y1-s.y2) < 0.001, vert = Math.abs(s.x1-s.x2) < 0.001;
+    if(!horiz && !vert){ out.push(s); return; }
+    var key = (horiz?"H":"V")+"|"+num(horiz?s.y1:s.x1)+"|"+s.style+"|"+s.color;
+    (groups[key] = groups[key]||[]).push(s);
+  });
+  Object.keys(groups).forEach(function(key){
+    var horiz = key.charAt(0)==="H";
+    var segs = groups[key].map(function(s){
+      return horiz ? {a:Math.min(s.x1,s.x2), b:Math.max(s.x1,s.x2), s:s}
+                   : {a:Math.min(s.y1,s.y2), b:Math.max(s.y1,s.y2), s:s};
+    }).sort(function(p,q){ return p.a-q.a; });
+    var cur = null;
+    segs.forEach(function(it){
+      if(cur && it.a <= cur.b + 0.01){ if(it.b>cur.b) cur.b = it.b; }
+      else { cur = {a:it.a, b:it.b, s:it.s}; out.push(cur); }
+    });
+    /* terug naar segmenten */
+    for(var i=out.length-1;i>=0;i--){
+      var o = out[i];
+      if(o && o.s && o.a!==undefined && !o.x1 && o.x1!==0){
+        out[i] = horiz
+          ? {x1:o.a, y1:o.s.y1, x2:o.b, y2:o.s.y1, style:o.s.style, color:o.s.color}
+          : {x1:o.s.x1, y1:o.a, x2:o.s.x1, y2:o.b, style:o.s.style, color:o.s.color};
+      }
+    }
+  });
+  return out;
+}
+
+/* ---------- SVG bouwen ---------- */
+var DASH = {
+  dashed:"3 2", mediumDashed:"3.5 2", dotted:"0.1 1.6",
+  dashDot:"3 1.6 0.1 1.6", mediumDashDot:"3.5 1.8 0.1 1.8",
+  dashDotDot:"3 1.4 0.1 1.4 0.1 1.4", mediumDashDotDot:"3.5 1.6 0.1 1.6 0.1 1.6",
+  slantDashDot:"3 1.6 0.1 1.6"
+};
+function buildSVG(geo, segments, opts){
+  var scale = opts.scale, ox = opts.offX, oy = opts.offY;
+  var groups = {};
+  segments.forEach(function(s){
+    var color = state.forceBlack ? "#000000" : s.color;
+    var key = s.style+"|"+color;
+    (groups[key] = groups[key]||{style:s.style,color:color,d:[]}).d.push(
+      "M"+num(ox+s.x1*scale)+" "+num(oy+s.y1*scale)+"L"+num(ox+s.x2*scale)+" "+num(oy+s.y2*scale));
+  });
+  var body = "";
+  Object.keys(groups).sort().forEach(function(key){
+    var g = groups[key];
+    var previewColor = (!opts.forDownload && luminance(g.color) > 0.92) ? "#b58900" : g.color;
+    body += '<path d="'+g.d.join("")+'" fill="none" stroke="'+previewColor+'" stroke-width="'+opts.strokeW+'" stroke-linecap="round"'
+      + (DASH[g.style] ? ' stroke-dasharray="'+DASH[g.style]+'"' : "")
+      + '/>';
+  });
+  if(state.includeText){
+    geo.texts.forEach(function(t){
+      var size = t.sizeMM*scale;
+      body += '<text x="'+num(ox+t.x*scale)+'" y="'+num(oy+t.y*scale)+'" font-family="Calibri, Arial, sans-serif" font-size="'+num(size)
+        + '" fill="'+(state.forceBlack?"#000000":t.color)+'" text-anchor="'+t.anchor+'" dominant-baseline="central"'
+        + (t.bold?' font-weight="bold"':'') + '>'+esc(t.text)+'</text>';
+    });
+  }
+  var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="'+num(opts.canvasW)+'mm" height="'+num(opts.canvasH)
+    + 'mm" viewBox="0 0 '+num(opts.canvasW)+' '+num(opts.canvasH)+'">' + body + '</svg>';
+  return opts.forDownload ? '<?xml version="1.0" encoding="UTF-8"?>\n'+svg+'\n' : svg;
+}
+
+/* ---------- UI ---------- */
+function showErr(msg){
+  var el = $("errMsg");
+  el.textContent = msg || "";
+  el.className = "msg err" + (msg ? " show" : "");
+}
+function showWarn(msg){
+  var el = $("warnMsg");
+  el.textContent = msg || "";
+  el.className = "msg warn" + (msg ? " show" : "");
+}
+
+function currentSheet(){ return state.sheets[state.sheetIdx] || null; }
+var currentGeo = null;
+
+function buildChips(geo){
+  var inv = inventory(geo);
+  var styleKeys = Object.keys(inv.styles).sort(function(a,b){
+    return (STYLE_PRIORITY[b]||0)-(STYLE_PRIORITY[a]||0);
+  });
+  var sc = $("styleChips");
+  sc.innerHTML = "";
+  if(!styleKeys.length){
+    sc.innerHTML = '<p class="empty-note">Geen celranden gevonden in dit werkblad. Selecteer in Excel de cellen en zet er randen op (Start → Randen), sla op en probeer opnieuw.</p>';
+  }
+  styleKeys.forEach(function(style){
+    if(state.styleOn[style]===undefined) state.styleOn[style] = true;
+    var btn = document.createElement("button");
+    btn.type = "button"; btn.className = "chip";
+    btn.setAttribute("aria-pressed", state.styleOn[style] ? "true" : "false");
+    var lnCls = style==="thick"?"thick":style==="medium"||style.indexOf("medium")===0?"medium":
+      style==="hair"?"hair":style==="double"?"double":
+      /[Dd]ash/.test(style)?"dashed":style==="dotted"?"dotted":"";
+    btn.innerHTML = '<span class="ln '+lnCls+'" aria-hidden="true"></span>'
+      + esc(STYLE_NL[style]||style) + ' <span class="cnt">'+inv.styles[style]+'</span>';
+    btn.addEventListener("click", function(){
+      state.styleOn[style] = !state.styleOn[style];
+      btn.setAttribute("aria-pressed", state.styleOn[style] ? "true" : "false");
+      render();
+    });
+    sc.appendChild(btn);
+  });
+
+  var colorKeys = Object.keys(inv.colors).sort(function(a,b){ return inv.colors[b]-inv.colors[a]; });
+  $("colorField").hidden = colorKeys.length < 2;
+  var cc = $("colorChips");
+  cc.innerHTML = "";
+  colorKeys.forEach(function(color){
+    if(state.colorOn[color]===undefined) state.colorOn[color] = true;
+    var btn = document.createElement("button");
+    btn.type = "button"; btn.className = "chip";
+    btn.setAttribute("aria-pressed", state.colorOn[color] ? "true" : "false");
+    btn.innerHTML = '<span class="sw" style="background:'+color+'" aria-hidden="true"></span>'
+      + esc(color==="#000000" ? "zwart" : color) + ' <span class="cnt">'+inv.colors[color]+'</span>';
+    btn.addEventListener("click", function(){
+      state.colorOn[color] = !state.colorOn[color];
+      btn.setAttribute("aria-pressed", state.colorOn[color] ? "true" : "false");
+      render();
+    });
+    cc.appendChild(btn);
+  });
+}
+
+function layoutOpts(geo){
+  var mode = $("scaleMode").value;
+  var offX = Math.max(0, parseFloat($("offX").value)||0);
+  var offY = Math.max(0, parseFloat($("offY").value)||0);
+  var scale = 1, canvasW, canvasH;
+  if(mode==="a4p" || mode==="a4l"){
+    canvasW = mode==="a4p" ? 210 : 297;
+    canvasH = mode==="a4p" ? 297 : 210;
+    var availW = Math.max(10, canvasW - offX*2);
+    var availH = Math.max(10, canvasH - offY*2);
+    scale = Math.min(availW/geo.width, availH/geo.height);
+  } else if(mode==="custom"){
+    var target = Math.max(5, parseFloat($("customWidth").value)||190);
+    scale = target/geo.width;
+    canvasW = offX + geo.width*scale;
+    canvasH = offY + geo.height*scale;
+  } else {
+    canvasW = offX + geo.width;
+    canvasH = offY + geo.height;
+  }
+  return {scale:scale, offX:offX, offY:offY, canvasW:canvasW, canvasH:canvasH,
+          strokeW:parseFloat($("strokeW").value)||0.1};
+}
+
+function render(){
+  var sheet = currentSheet();
+  if(!sheet || !currentGeo){
+    $("paper").hidden = true; $("stageEmpty").hidden = false;
+    $("stats").hidden = true; $("download").disabled = true; $("dlName").textContent = "";
+    $("sheetRange").textContent = "";
+    return;
+  }
+  var geo = currentGeo;
+  var segments = selectSegments(geo);
+  var opts = layoutOpts(geo);
+
+  var paper = $("paper");
+  paper.innerHTML = buildSVG(geo, segments, Object.assign({}, opts, {forDownload:false}));
+  /* voorbeeld niet groter dan het vak, verhouding klopt altijd */
+  var stageW = Math.max(240, $("stage").clientWidth - 44);
+  var maxH = 560;
+  var dispW = Math.min(stageW, maxH * opts.canvasW/opts.canvasH);
+  paper.style.width = Math.round(dispW) + "px";
+  paper.hidden = false;
+  $("stageEmpty").hidden = true;
+
+  $("sheetRange").textContent = sheet.name + " · " + geo.range + " · " + geo.cols + " kolommen × " + geo.rows + " rijen";
+  $("stats").hidden = false;
+  $("stSize").textContent = fmt(geo.width*opts.scale) + " × " + fmt(geo.height*opts.scale) + " mm";
+  $("stCanvas").textContent = fmt(opts.canvasW,0) + " × " + fmt(opts.canvasH,0) + " mm";
+  $("stLines").textContent = segments.length;
+  var len = 0;
+  segments.forEach(function(s){ len += Math.hypot(s.x2-s.x1, s.y2-s.y1) * opts.scale; });
+  $("stLength").textContent = len >= 1000 ? fmt(len/1000,2)+" m" : fmt(len,0)+" mm";
+
+  var base = state.fileName.replace(/\.(xlsx|xlsm|xltx)$/i,"") || "raster";
+  state.lastName = base + (state.sheets.length>1 ? "-"+sheet.name : "") + "-snijlijnen.svg";
+  state.lastSVG = buildSVG(geo, segments, Object.assign({}, opts, {forDownload:true}));
+  $("download").disabled = segments.length === 0;
+  $("dlName").textContent = segments.length ? state.lastName : "Geen lijnen geselecteerd — zet hierboven een lijndikte aan.";
+
+  if(!geo.edges.length)
+    showWarn("In dit werkblad staan geen celranden, dus er valt niets te snijden. Zet in Excel randen om de cellen (Start → Randen) en laad het bestand opnieuw.");
+  else if(geo.texts.length && !state.includeText)
+    showWarn("Let op: er staat tekst in " + geo.texts.length + (geo.texts.length===1?" cel":" cellen") + ". Die gaat niet mee in de SVG — print het vel eerst en snij daarna de randen, of zet de tekst-optie aan om te graveren.");
+  else showWarn("");
+}
+
+function loadWorkbook(wb){
+  state.fileName = wb.fileName;
+  state.sheets = wb.sheets;
+  state.sheetIdx = 0;
+  state.styleOn = {}; state.colorOn = {};
+  var sel = $("sheetSel");
+  sel.innerHTML = "";
+  wb.sheets.forEach(function(s,i){
+    var o = document.createElement("option");
+    o.value = i; o.textContent = s.name;
+    sel.appendChild(o);
+  });
+  $("sheetField").hidden = wb.sheets.length < 2;
+  var info = $("fileInfo");
+  info.innerHTML = "Geladen: <b>"+esc(wb.fileName)+"</b> · "
+    + wb.sheets.length + (wb.sheets.length===1?" werkblad":" werkbladen")
+    + " (" + wb.sheets.map(function(s){return esc(s.name);}).join(", ") + ")";
+  info.className = "show";
+  selectSheet(0);
+}
+function selectSheet(i){
+  state.sheetIdx = i;
+  var sheet = currentSheet();
+  currentGeo = sheet ? buildGeometry(sheet) : null;
+  if(currentGeo) buildChips(currentGeo);
+  else {
+    $("styleChips").innerHTML = '<p class="empty-note">Dit werkblad is leeg.</p>';
+    $("colorField").hidden = true;
+  }
+  render();
+}
+
+async function handleFile(file){
+  showErr(""); showWarn("");
+  if(!file) return;
+  if(/\.xls$/i.test(file.name)){
+    showErr("Dit is een oud .xls-bestand. Open het in Excel en sla het op als .xlsx (Bestand → Opslaan als), dan kan dit tooltje het lezen.");
+    return;
+  }
+  try{
+    var buf = await file.arrayBuffer();
+    var wb = await parseXLSX(buf, file.name);
+    loadWorkbook(wb);
+  }catch(e){
+    showErr(e && e.message ? e.message : "Het bestand kon niet worden gelezen.");
+  }
+}
+
+/* voorbeeld: zelfde raster als een simpel 4×5-blad met dunne randen,
+   maar met ruimere cellen zodat het patroon goed te zien is */
+function loadDemo(){
+  showErr("");
+  var borders = [
+    {left:null,right:null,top:null,bottom:null,diagonal:null},
+    {left:{style:"thin",color:"#000000"},right:{style:"thin",color:"#000000"},
+     top:{style:"thin",color:"#000000"},bottom:{style:"thin",color:"#000000"},diagonal:null}
+  ];
+  var cells = {};
+  for(var r=0;r<5;r++) for(var c=0;c<4;c++)
+    cells[c+","+r] = {c:c, r:r, s:1, value:""};
+  var sheet = {
+    name:"Voorbeeld", borders:borders,
+    fonts:[{size:11,name:"Calibri",bold:false,color:"#000000"}],
+    cellXfs:[{borderId:0,fontId:0,applyBorder:true,halign:"",valign:""},
+             {borderId:1,fontId:0,applyBorder:true,halign:"",valign:""}],
+    defaultColWidth:null, baseColWidth:8, defaultRowHeight:15,
+    colUnits:{0:22,1:22,2:22,3:22}, colHidden:{},
+    rowPt:{0:42,1:42,2:42,3:42,4:42}, rowHidden:{},
+    cells:cells, merges:[]
+  };
+  loadWorkbook({fileName:"voorbeeldraster.xlsx", sheets:[sheet]});
+}
+
+/* ---------- events ---------- */
+var drop = $("drop"), fileInput = $("fileInput");
+$("pickBtn").addEventListener("click", function(){ fileInput.click(); });
+fileInput.addEventListener("change", function(){
+  handleFile(fileInput.files && fileInput.files[0]);
+  fileInput.value = "";
+});
+["dragenter","dragover"].forEach(function(ev){
+  drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.add("over"); });
+});
+["dragleave","drop"].forEach(function(ev){
+  drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.remove("over"); });
+});
+drop.addEventListener("drop", function(e){
+  var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  handleFile(f);
+});
+$("demoBtn").addEventListener("click", loadDemo);
+$("sheetSel").addEventListener("change", function(){ selectSheet(parseInt(this.value,10)||0); });
+$("scaleMode").addEventListener("change", function(){
+  $("customWidthField").hidden = this.value !== "custom";
+  if((this.value==="a4p"||this.value==="a4l") && (parseFloat($("offX").value)||0)===0 && (parseFloat($("offY").value)||0)===0){
+    $("offX").value = 10; $("offY").value = 10;
+  }
+  render();
+});
+["customWidth","offX","offY","strokeW"].forEach(function(id){
+  $(id).addEventListener("input", render);
+  $(id).addEventListener("change", render);
+});
+function wireToggle(id, key){
+  $(id).addEventListener("click", function(){
+    state[key] = !state[key];
+    this.setAttribute("aria-pressed", state[key] ? "true" : "false");
+    render();
+  });
+}
+wireToggle("tglText","includeText");
+wireToggle("tglBlack","forceBlack");
+$("download").addEventListener("click", function(){
+  if(!state.lastSVG) return;
+  var blob = new Blob([state.lastSVG], {type:"image/svg+xml;charset=utf-8"});
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url; a.download = state.lastName || "snijlijnen.svg";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+});
+var resizeT;
+window.addEventListener("resize", function(){
+  clearTimeout(resizeT);
+  resizeT = setTimeout(render, 150);
+});
+</script>
+</body>
+</html>
